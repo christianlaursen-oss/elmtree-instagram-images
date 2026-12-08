@@ -376,8 +376,9 @@ function renderReview() {
         <button class="ok" data-a="approve">Approve</button>
         <button data-a="caption">Approve with new caption</button>
         <button data-a="shuffle">Different photos</button>
+        <button data-a="addone"${ph.length >= MAX_CAROUSEL ? ` disabled title="Instagram allows up to ${MAX_CAROUSEL} photos in a carousel"` : ""}>Add photo from this event</button>
         <button data-a="later">Reject for now</button>
-        <button class="no full" data-a="never">Reject permanently</button>
+        <button class="no" data-a="never">Reject permanently</button>
       </div></article>`; }).join("")
     : `<div class="empty">No posts waiting. New suggestions are on their way, so check back in a minute.</div>`;
   wireStrips();
@@ -567,6 +568,20 @@ function pickSession(pool, target, avoid) {
   }
   return null;
 }
+const MAX_CAROUSEL = 10;   // Instagram's limit for a carousel post
+/* One unused photo from the event, taken from the biggest stretch of the day not already in the post
+   (the session list is in shooting order), so the carousel keeps covering the whole day. */
+function addOnePhoto(all, current, used) {
+  const pos = new Map(all.map((p, k) => [p, k]));
+  const have = current.map(p => pos.get(p)).filter(k => k !== undefined).sort((a, b) => a - b);
+  const edges = [-1, ...have, all.length];
+  let best = null;
+  for (let k = 0; k < edges.length - 1; k++) {
+    const opts = all.slice(edges[k] + 1, edges[k + 1]).filter(p => !used.has(p));
+    if (opts.length && (!best || opts.length > best.length)) best = opts;
+  }
+  return best ? best[Math.floor(best.length / 2)] : null;
+}
 function pickPhotos(ids, n) {
   n = Math.min(n, ids.length); const out = [];
   for (let k = 0; k < n; k++) { const lo = Math.floor(k * ids.length / n), hi = Math.max(Math.floor((k + 1) * ids.length / n), lo + 1); out.push(ids[lo + rnd(hi - lo)]); }
@@ -637,6 +652,16 @@ async function act(n, a, btn) {
     if (a === "drop") {
       if (m.photos.length <= 1) { toast("A post needs at least one photo. Use Reject instead."); }
       else { await setPhotos(issue, m.photos.filter(p => p !== btn.dataset.p)); toast("Photo removed from this post."); }
+    }
+    if (a === "addone") {
+      if (m.photos.length >= MAX_CAROUSEL) toast(`This carousel already has ${MAX_CAROUSEL} photos, Instagram's limit.`);
+      else {
+        await loadData();
+        const s = MAN.find(x => x.id === m.session), used = usedPhotos((await allCandidates()).concat(fresh));
+        const add = s ? addOnePhoto(s.photos.map(p => p[0]), m.photos, used) : null;
+        if (!add) toast("No other photos left from this event.");
+        else { await setPhotos(issue, m.photos.concat(add)); toast(`Added a photo. This post now has ${m.photos.length + 1} photos.`); }
+      }
     }
     if (a === "shuffle") {
       await loadData();
