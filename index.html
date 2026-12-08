@@ -375,10 +375,11 @@ function renderReview() {
       <div class="btns">
         <button class="ok" data-a="approve">Approve</button>
         <button data-a="caption">Approve with new caption</button>
+        <button data-a="newcap">Generate new caption</button>
         <button data-a="shuffle">Different photos</button>
         <button data-a="addone"${ph.length >= MAX_CAROUSEL ? ` disabled title="Instagram allows up to ${MAX_CAROUSEL} photos in a carousel"` : ""}>Add new photo from this event</button>
         <button data-a="later">Reject for now</button>
-        <button class="no" data-a="never">Reject permanently</button>
+        <button class="no full" data-a="never">Reject permanently</button>
       </div></article>`; }).join("")
     : `<div class="empty">No posts waiting. New suggestions are on their way, so check back in a minute.</div>`;
   wireStrips();
@@ -535,6 +536,13 @@ function sessionLine(s) {
   if ((s.no_tag || []).length) return venue ? fill(CONF.caption_line_no_names[typ]) : "";
   return fill((venue ? CONF.caption_line : CONF.caption_line_no_venue)[typ]);
 }
+/* "Generate new caption": swap only the quote (first paragraph) so the couple/venue line and any @ tags or
+   notes typed after it stay; a caption that doesn't start with a quote gets a fresh default caption. */
+function newCaption(current, s, used) {
+  const q = chooseQuote(used), quote = ("\u201c" + q.text + "\u201d \u2014 " + q.by + " " + (q.emoji || "")).trim();
+  if (quoteOf(current)) { const k = current.indexOf("\n\n"); return k >= 0 ? quote + current.slice(k) : quote; }
+  const line = s ? sessionLine(s) : ""; return line ? quote + "\n\n" + line : quote;
+}
 function defaultCaption(s, used) {
   const q = chooseQuote(used), line = sessionLine(s), quote = ("\u201c" + q.text + "\u201d \u2014 " + q.by + " " + (q.emoji || "")).trim();
   return line ? quote + "\n\n" + line : quote;
@@ -653,6 +661,18 @@ async function act(n, a, btn) {
     if (a === "drop") {
       if (m.photos.length <= 1) { toast("A post needs at least one photo. Use Reject instead."); }
       else { await setPhotos(issue, m.photos.filter(p => p !== btn.dataset.p), { removed: [...new Set((m.removed || []).concat(btn.dataset.p))] }); toast("Photo removed. It won't be suggested again."); }
+    }
+    if (a === "newcap") {
+      await loadData();
+      const s = MAN.find(x => x.id === m.session), used = quoteUse((await allCandidates()).concat(fresh));
+      // Don't repeat a quote this post has already shown (until every quote has been tried), nor the current one.
+      const shown = (m.shown_quotes || []).concat(quoteOf(capOf(issue)) || []);
+      const fresh_left = QUOTES.filter(q => !used.has(q.text) && !shown.includes(q.text)).length;
+      if (fresh_left) for (const t of shown) used.set(t, Infinity); else used.set(quoteOf(capOf(issue)), Infinity);
+      const cap = newCaption(capOf(issue), s, used);
+      const body = withMeta(issue.body, { shown_quotes: fresh_left ? [...new Set(shown)] : [] }).replace(/<!-- caption-start -->\n[\s\S]*?\n<!-- caption-end -->/, "<!-- caption-start -->\n" + cap.replace(/\$/g, "$$$$") + "\n<!-- caption-end -->");
+      await gh("PATCH", `/issues/${n}`, { body });
+      issue.body = body; ov[n] = { ...ov[n], t: Date.now(), body }; toast("New caption.");
     }
     if (a === "addone") {
       if (m.photos.length >= MAX_CAROUSEL) toast(`This carousel already has ${MAX_CAROUSEL} photos, Instagram's limit.`);
