@@ -390,7 +390,7 @@ function renderQueue() {
     <li data-n="${i.number}"><span class="grip" aria-label="Drag to change the order" title="Drag to change the order">⋮⋮</span><div class="when">${esc(d)}<small>${esc(t)}</small></div>
     ${picCell(m)}
     <div class="tt"><div class="t">${esc(m.title)}</div><div class="c">${esc(capOf(i))}</div></div>
-    <div class="rm"><button data-a="view">View</button> <button data-a="editcap">Edit caption</button> <button data-a="unapprove">Remove from queue</button></div></li>`; }).join("")
+    <div class="rm"><button data-a="view">View</button> <button data-a="editcap">Edit caption</button> <button data-a="unapprove">Move to review queue</button></div></li>`; }).join("")
     : `<li style="display:block"><div class="empty">The queue is empty. Approve a post above${slots[0] ? ", or nothing will post on " + esc(fmtDay(slots[0])) : ""}.</div></li>`;
 }
 function renderPosted(list) {
@@ -677,7 +677,7 @@ async function act(n, a, btn) {
       await gh("POST", `/issues/${n}/labels`, { labels: ["approved"] });
       ov[n] = { ...ov[n], t: Date.now(), body, approved: true }; toast("Approved. It's at the end of the posting queue.");
     }
-    if (a === "unapprove") { await gh("DELETE", `/issues/${n}/labels/approved`); ov[n] = { ...ov[n], t: Date.now(), approved: false }; toast("Removed from the queue. It's back in review."); }
+    if (a === "unapprove") { await gh("DELETE", `/issues/${n}/labels/approved`); ov[n] = { ...ov[n], t: Date.now(), approved: false }; toast("Moved back to Posts to review."); }
     if (a === "later" || a === "never") {
       await gh("POST", `/issues/${n}/labels`, { labels: [a === "later" ? "returned" : "skipped"] });
       await gh("PATCH", `/issues/${n}`, { state: "closed", state_reason: "not_planned" });
