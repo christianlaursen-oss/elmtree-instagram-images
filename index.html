@@ -40,8 +40,8 @@ h2{font-size:32px;margin:0 0 4px}
 .hero{position:relative;background:var(--line)}
 .hero img{aspect-ratio:4/5;display:block;width:100%;object-fit:cover;cursor:zoom-in}
 .badge{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600}
-.strip{display:flex;gap:6px;padding:8px 10px 0;overflow-x:auto}
-.strip figure{position:relative;margin:0;flex:0 0 auto;cursor:grab;touch-action:pan-x}
+.strip{display:flex;flex-wrap:wrap;gap:8px 6px;padding:10px 10px 0}
+.strip figure{position:relative;margin:0;flex:0 0 auto;cursor:grab}
 .strip figure.ghost{opacity:.35}.sortable-fallback{opacity:.9!important}.strip figure.chosen img{opacity:1;box-shadow:0 6px 16px rgba(0,0,0,.35)}
 .striphint{color:var(--mute);font-size:12px;padding:4px 10px 0}
 .strip img{width:62px;height:62px;object-fit:cover;border-radius:6px;display:block;cursor:pointer;opacity:.75}
@@ -356,7 +356,7 @@ let dragging = false, dragEnd = 0;
 function wireStrips() {
   if (!window.Sortable) return;
   for (const el of document.querySelectorAll("#review .strip")) {
-    Sortable.create(el, { draggable: "figure", filter: ".x", preventOnFilter: false, animation: 150, ghostClass: "ghost", chosenClass: "chosen", forceFallback: true, fallbackTolerance: 4, direction: "horizontal", swapThreshold: 0.6,
+    Sortable.create(el, { draggable: "figure", filter: ".x", preventOnFilter: false, animation: 150, ghostClass: "ghost", chosenClass: "chosen", forceFallback: true, fallbackTolerance: 4, swapThreshold: 0.6,
       delay: 180, delayOnTouchOnly: true, onStart: () => { dragging = true; }, onEnd: e => { dragEnd = Date.now(); dragging = false; if (e.oldIndex !== e.newIndex) reorderPhotos(+el.closest("[data-n]").dataset.n, [...el.querySelectorAll("figure")].map(f => f.dataset.p)); } });
   }
 }
