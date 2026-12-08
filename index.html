@@ -41,7 +41,9 @@ h2{font-size:32px;margin:0 0 4px}
 .hero img{aspect-ratio:4/5;display:block;width:100%;object-fit:cover;cursor:zoom-in}
 .badge{position:absolute;top:10px;right:10px;background:rgba(0,0,0,.6);color:#fff;border-radius:999px;padding:3px 10px;font-size:13px;font-weight:600}
 .strip{display:flex;gap:6px;padding:8px 10px 0;overflow-x:auto}
-.strip figure{position:relative;margin:0;flex:0 0 auto}
+.strip figure{position:relative;margin:0;flex:0 0 auto;cursor:grab;touch-action:pan-x}
+.strip figure.ghost{opacity:.35}.sortable-fallback{opacity:.9!important}.strip figure.chosen img{opacity:1;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.striphint{color:var(--mute);font-size:12px;padding:4px 10px 0}
 .strip img{width:62px;height:62px;object-fit:cover;border-radius:6px;display:block;cursor:pointer;opacity:.75}
 .strip img.on{opacity:1;outline:2px solid var(--sage);outline-offset:1px}
 .strip .x{position:absolute;top:-6px;right:-6px;width:24px;height:24px;min-height:0;padding:0;border-radius:50%;font-size:14px;line-height:1;background:var(--card);border:1px solid var(--line)}
@@ -350,11 +352,24 @@ const slotLabel = (slots, k) => slots[k] ? [fmtDay(slots[k]), fmtTime(slots[k])]
 /* ---------- rendering ---------- */
 const metaLine = m => esc((TYPES[m.type] || "") + " · " + niceDate(m.date));
 const tagLine = m => esc((m.tags || []).join(" "));
+let dragging = false, dragEnd = 0;
+function wireStrips() {
+  if (!window.Sortable) return;
+  for (const el of document.querySelectorAll("#review .strip")) {
+    Sortable.create(el, { draggable: "figure", filter: ".x", preventOnFilter: false, animation: 150, ghostClass: "ghost", chosenClass: "chosen", forceFallback: true, fallbackTolerance: 4, direction: "horizontal", swapThreshold: 0.6,
+      delay: 180, delayOnTouchOnly: true, onStart: () => { dragging = true; }, onEnd: e => { dragEnd = Date.now(); dragging = false; if (e.oldIndex !== e.newIndex) reorderPhotos(+el.closest("[data-n]").dataset.n, [...el.querySelectorAll("figure")].map(f => f.dataset.p)); } });
+  }
+}
+async function reorderPhotos(n, photos) {
+  const issue = pending.find(i => i.number === n); if (!issue) return;
+  try { await setPhotos(issue, photos); renderReview(); toast("New order saved."); }
+  catch (e) { toast("Couldn't save the new order. Reloading."); delete ov[n]; load(); }
+}
 function renderReview() {
   $("review").innerHTML = pending.length ? pending.map(i => { const m = metaOf(i), ph = m.photos || [], cur = ph.includes(sel[i.number]) ? sel[i.number] : ph[0]; return `
     <article class="card" data-n="${i.number}">
       <div class="hero"><img loading="lazy" src="${esc(thumb(cur))}" alt="${esc(m.title)}" data-a="view">${ph.length > 1 ? `<span class="badge">${ph.length} photos</span>` : ""}</div>
-      ${ph.length > 1 ? `<div class="strip">${ph.map(p => `<figure><img loading="lazy" class="${p === cur ? "on" : ""}" src="${esc(thumb(p, 200))}" alt="" data-a="show" data-p="${esc(p)}"><button class="x" data-a="drop" data-p="${esc(p)}" aria-label="Remove this photo" title="Remove this photo">×</button></figure>`).join("")}</div>` : ""}
+      ${ph.length > 1 ? `<div class="strip">${ph.map(p => `<figure data-p="${esc(p)}"><img draggable="false" loading="lazy" class="${p === cur ? "on" : ""}" src="${esc(thumb(p, 200))}" alt="" data-a="show" data-p="${esc(p)}"><button class="x" data-a="drop" data-p="${esc(p)}" aria-label="Remove this photo" title="Remove this photo">×</button></figure>`).join("")}</div><div class="striphint">Drag to reorder · the first photo sets the carousel's shape</div>` : ""}
       <div class="meta"><b>${esc(m.title)}</b><span>${metaLine(m)}</span></div>
       <div class="cap">${esc(capOf(i))}<i>${tagLine(m)}</i></div>
       <div class="btns">
@@ -365,6 +380,7 @@ function renderReview() {
         <button class="no full" data-a="never">Reject permanently</button>
       </div></article>`; }).join("")
     : `<div class="empty">No posts waiting. New suggestions are on their way, so check back in a minute.</div>`;
+  wireStrips();
 }
 const picCell = m => `<div class="pic"><img loading="lazy" src="${esc(thumb((m.photos || [])[0], 400))}" alt="View" data-a="view">${(m.photos || []).length > 1 ? `<span class="badge">${m.photos.length}</span>` : ""}</div>`;
 function renderQueue() {
@@ -609,7 +625,7 @@ async function act(n, a, btn) {
   const issue = [...pending, ...queue].find(i => i.number === n); if (!issue) return;
   const m = metaOf(issue);
   if (a === "view") { showView(issue, m.photos.indexOf(sel[n]) > 0 ? m.photos.indexOf(sel[n]) : 0); return; }
-  if (a === "show") { sel[n] = btn.dataset.p; renderReview(); return; }
+  if (a === "show") { if (dragging || Date.now() - dragEnd < 400) return; sel[n] = btn.dataset.p; renderReview(); return; }
   if (a === "caption" || a === "editcap") {
     editing = issue; editMode = a; $("captext").value = capOf(issue);
     $("dlgtitle").textContent = a === "editcap" ? "Edit caption" : "Approve with a new caption";
