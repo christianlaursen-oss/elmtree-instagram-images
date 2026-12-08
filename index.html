@@ -592,7 +592,8 @@ function usedPhotos(all) {
   for (const i of all) {
     if (!i || !Array.isArray(i.labels)) continue;
     if (labels(i).includes("returned") && i.closed_at && Date.now() - new Date(i.closed_at) >= 60 * 864e5) continue;
-    for (const p of metaOf(i).photos || []) used.add(p);
+    const mt = metaOf(i);
+    for (const p of (mt.photos || []).concat(mt.removed || [])) used.add(p);   // photos taken out of a post with × stay out
   }
   return used;
 }
@@ -628,9 +629,9 @@ async function fill(n) {
     try { await gh("POST", "/actions/workflows/review.yml/dispatches", { ref: "main" }); setTimeout(load, 45000); } catch (err) {}
   } finally { filling = false; }
 }
-async function setPhotos(issue, photos) {
+async function setPhotos(issue, photos, extra = {}) {
   const m = metaOf(issue), s = MAN && MAN.find(x => x.id === m.session);
-  const body = withMeta(issue.body, { photos }).replace(/^(<!-- elmtree-bot\n[\s\S]*?\n-->\n)[^\n]*\n/, (_, a) => a + photos.map(p => `<img src="${thumb(p)}" width="200">`).join(" ") + "\n")
+  const body = withMeta(issue.body, { photos, ...extra }).replace(/^(<!-- elmtree-bot\n[\s\S]*?\n-->\n)[^\n]*\n/, (_, a) => a + photos.map(p => `<img src="${thumb(p)}" width="200">`).join(" ") + "\n")
     .replace(/\*\*Photos:\*\* [^\n]*/, "**Photos:** " + photos.length + (photos.length > 1 ? " (carousel)" : ""));
   await gh("PATCH", `/issues/${issue.number}`, { body, ...(s ? { title: issueTitle(s, photos.length) } : {}) });
   issue.body = body; ov[issue.number] = { ...ov[issue.number], t: Date.now(), body };
@@ -651,7 +652,7 @@ async function act(n, a, btn) {
   try {
     if (a === "drop") {
       if (m.photos.length <= 1) { toast("A post needs at least one photo. Use Reject instead."); }
-      else { await setPhotos(issue, m.photos.filter(p => p !== btn.dataset.p)); toast("Photo removed from this post."); }
+      else { await setPhotos(issue, m.photos.filter(p => p !== btn.dataset.p), { removed: [...new Set((m.removed || []).concat(btn.dataset.p))] }); toast("Photo removed. It won't be suggested again."); }
     }
     if (a === "addone") {
       if (m.photos.length >= MAX_CAROUSEL) toast(`This carousel already has ${MAX_CAROUSEL} photos, Instagram's limit.`);
